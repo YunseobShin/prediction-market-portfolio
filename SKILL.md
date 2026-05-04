@@ -1,24 +1,39 @@
 ---
 name: prediction-market-portfolio
-description: 바이낸스 Prediction Market(또는 Polymarket·Predict.fun·Kalshi) 스크린샷과 예산을 받아 3-에이전트(News Scout + Quant Modeler + Portfolio Optimizer)로 3-tier 배당 포트폴리오를 산출하는 범용 스킬. 축구(UCL/EPL/월드컵 등)와 NBA(플레이오프/챔피언/MVP) 모두 지원. 사용자가 예측시장 스크린샷을 공유하거나, "예측시장", "바이낸스 prediction", "배당", "포트폴리오", "arbitrage" 등을 언급하면 트리거. 모바일 + 데스크톱 양쪽에서 동작. 외부 도구는 WebSearch 기본 (PERPLEXITY_API_KEY 있으면 desktop에서 enhanced 모드).
+description: 바이낸스 Prediction Market(또는 Polymarket·Predict.fun·Kalshi) 스크린샷과 예산을 받아 3-에이전트(News Scout + Quant Modeler + Portfolio Optimizer)로 3-tier 배당 포트폴리오를 산출하는 범용 스킬. 축구(UCL/EPL/월드컵 등)와 NBA(플레이오프/챔피언/MVP) 모두 지원. 사용자가 예측시장 스크린샷을 공유하거나, "예측시장", "바이낸스 prediction", "배당", "포트폴리오", "arbitrage" 등을 언급하면 트리거. 모바일 + 데스크톱 양쪽에서 동작. 외부 검색 도구 우선순위: Perplexity MCP 커넥터 → Bash + Perplexity script → 내장 WebSearch (자동 감지). **자율 실행** — 명백한 오류·치명적 누락 외에는 사용자에게 다시 묻지 않고 끝까지 진행.
 ---
 
 # Prediction Market Portfolio Optimizer (Multi-Agent, Multi-Sport)
 
 사용자가 공유한 예측시장 스크린샷과 예산을 받아 3개 에이전트가 협업해 3-tier 배당 포트폴리오를 산출.
 
+## 자율 실행 원칙 (중요)
+
+**한 번 트리거되면 사용자에게 되묻지 말고 끝까지 진행.** 모호한 부분은 합리적 디폴트로 메우고 결과에 caveat으로 명시.
+
+| 누락/모호 | 디폴트 행동 |
+|---|---|
+| 예산 미명시 | **$500 가정** (출력에 명시) — 사용자는 비례 곱으로 적용 |
+| 종목 분류 모호 | 키워드로 best-guess, 결과에 분류 근거 1줄 |
+| 종료일 안 보임 | "30일 가정" + caveat |
+| outcome 일부 가격 흐림 | 보이는 가격으로 진행, 누락 outcome은 분석에서 제외 |
+| News Scout 도구 모두 실패 | 모델 추정만으로 진행 + 신뢰도 낮음 caveat |
+| 모든 edge < 3pp | "skip" 추천 자동 출력 |
+
+**되묻기 허용 케이스 (이 외에는 묻지 마)**:
+- 스크린샷이 예측시장이 아닌 다른 화면 (스킬 트리거 자체가 잘못됨)
+- 추출된 outcome 0개 (이미지 자체를 못 읽음)
+
 ## 입력
 
 **필수 1**: 예측시장 화면 스크린샷 (바이낸스 Prediction / Polymarket / Predict.fun / Kalshi 어느 것이든)
-**필수 2**: 예산 (없으면 $500 디폴트로 % 기반 산출)
+**필수 2**: 예산 (선택 — 없으면 $500 디폴트)
 
 스크린샷에서 추출:
 - 이벤트 제목 + 종목 (축구/NBA)
 - 각 outcome 이름 + Yes/No 가격
 - 거래량 / 참여자 수 (있으면)
 - 종료일 / 마감 시각
-
-스크린샷이 흐리거나 정보가 누락됐으면 **사용자에게 한 번에 모아서 질문** (이름+가격 직접 타이핑, 또는 다시 캡처).
 
 ---
 
@@ -78,22 +93,27 @@ Yes 가격 ≤ 0.01 또는 No ≥ 0.99인 outcome은 사실상 dead — **arb �
 
 화면이 cents(1¢~99¢)로 표시되면 0.01~0.99로 변환. 0~1 스케일로 통일.
 
-### 사용자 검증
+### 추출 결과 표시 (검증 위해 묻지 마)
 
-추출한 outcome 표를 한 번 사용자에게 보여주고 잘못된 게 있는지 묻기. 그 후 Phase 1+2 진행.
+추출한 outcome 표를 짧게 한 번 보여주되 **"맞나요?" 같은 확인 질문 없이 바로 Phase 1+2 진행**. 사용자가 잘못된 걸 발견하면 알아서 정정해줄 것.
 
 ---
 
 ## Phase 1: News Scout (Subagent A, 병렬)
 
-### 도구 선택 (환경 자동 감지)
+### 도구 선택 (환경 자동 감지, 우선순위)
 
-| 환경 | 권장 도구 |
-|---|---|
-| Claude Code (desktop) + `PERPLEXITY_API_KEY` | Perplexity script (sonar-pro, recency=day) |
-| Claude Code without key, or claude.ai web/mobile | 내장 **WebSearch** 도구 |
+서브에이전트가 사용 가능한 도구를 위에서부터 시도하고 첫 성공한 것 사용:
 
-서브에이전트가 자기 환경에서 어느 도구가 가능한지 시도해보고 fallback. **결과 형식은 동일**.
+| 우선순위 | 도구 | 환경 | 키 위치 |
+|---|---|---|---|
+| **1** | Perplexity MCP 커넥터 (`mcp__*perplexity*` 또는 `mcp__*sonar*` 패턴) | 모바일·웹·Claude Code 모두 | claude.ai 계정 connector 설정 |
+| 2 | Bash + `perplexity-research/scripts/research.py` | Claude Code (desktop) | OS 환경변수 `PERPLEXITY_API_KEY` |
+| 3 | 내장 **WebSearch** 도구 | 모든 환경 (디폴트 fallback) | 불필요 |
+
+**모바일에서는 1번 또는 3번만 동작** — Bash 없으므로 2번 자동 skip. 1번 등록되어 있으면 자동 사용, 없으면 3번. **사용자에게 도구 묻지 말고 자동 선택**.
+
+결과 형식은 도구 무관 동일하게 통일.
 
 ### 호출 방법
 
@@ -111,10 +131,13 @@ Yes 가격 ≤ 0.01 또는 No ≥ 0.99인 outcome은 사실상 dead — **arb �
 오늘: {today}
 후보 목록 + 시장 Yes 가격: {team_list_with_prices}
 
-도구 우선순위 (있는 것부터 사용):
-1. Bash로 perplexity-research/scripts/research.py 호출 (PERPLEXITY_API_KEY 필요)
+도구 우선순위 (위에서부터 시도, 첫 성공 사용):
+1. **Perplexity MCP 커넥터**: 사용 가능한 도구 목록에서 `perplexity` 또는 `sonar` 키워드 매칭되는 MCP 도구 호출. 모바일·웹·Claude Code 모두에서 작동.
+2. **Bash + perplexity-research script** (Claude Code desktop only):
    `python C:/Users/skwi2/.claude/skills/perplexity-research/scripts/research.py "<query>" --model sonar-pro --recency day --max-tokens 1000`
-2. 내장 WebSearch 도구
+3. **내장 WebSearch 도구** (디폴트 fallback): 키 불필요, 모든 환경 작동.
+
+3개 모두 실패하면 모델 내부 지식만으로 진행하고 결과에 "외부 검색 실패 — 신뢰도 낮음" caveat 명시.
 
 각 후보별 1개 쿼리. 쿼리 패턴:
 - 축구: "<team> injury list before <opponent> <competition> <date>"
