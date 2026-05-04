@@ -305,8 +305,8 @@ net_EV = gross_EV - fees - slippage - opportunity_cost
 ## 2. News Scout 요약 (표)
 | Team | Form | 핵심 결장 | 보정계수 |
 
-## 3. 확률 비교
-| Team | P_market | P_quant | P_news | P_final | Edge (pp) |
+## 3. 확률 비교 + 테이블 바로 추천 (Quick Pick)
+| Team | P_market | P_quant | P_news | P_final | Edge (pp) | Quick Pick | Size |
 
 ## 4. 3-tier 포트폴리오 (예산 ${B})
 ### Tier 1 / Tier 2 / Tier 3 — 각각 투자 표 + per-outcome P&L 표 + EV/SD
@@ -317,6 +317,37 @@ net_EV = gross_EV - fees - slippage - opportunity_cost
 ## 6. 추천
 1줄 추천 + 이유 3가지 + caveats
 ```
+
+### Quick Pick (테이블 바로 추천)
+
+스크린샷의 outcome 표 그대로 한 줄 한 줄에 **즉시 매수 신호**를 부여. 3-tier 포트폴리오를 보지 않고도 "어느 행에 어느 사이드를 살까"가 한눈에 들어와야 함.
+
+**판정 (edge_i = P_final_i − p_i^Y, 단위 pp):**
+
+| edge_i | Quick Pick | 비고 |
+|---|---|---|
+| `≥ +5pp` | **BUY YES** | Yes 저평가 |
+| `≤ −5pp` | **BUY NO** | Yes 과대평가 → No에 가치 |
+| `−5 ~ +5pp` 사이 | **SKIP** | 효율적, 베팅 안 함 |
+| `−3 ~ +3pp` 정밀 구간 | **SKIP**(strong) | 강한 efficient 신호 |
+
+**Size 칼럼 (예산 B 대비 %):** half-Kelly, 한 outcome 당 25%·B로 캡, 합산 60%·B로 캡.
+
+```
+# BUY YES 사이즈 (p = P_final, q = 1 − p, b = 1/p_yes − 1)
+f_yes  = max(0, (b·p − q) / b)
+size_i = min(0.25, 0.5 · f_yes)         # half-Kelly + outcome cap
+
+# BUY NO 사이즈 (b' = 1/p_no − 1, p' = 1 − P_final, q' = P_final)
+f_no   = max(0, (b'·p' − q') / b')
+size_i = min(0.25, 0.5 · f_no)
+```
+
+총합이 60%·B를 넘으면 비례 축소.
+
+**모든 행이 SKIP**이면 "마켓 efficient — 매수 추천 없음"을 표 하단에 1줄 기재. 3-tier 표는 그래도 출력 (사용자 비교용).
+
+**Quick Pick는 단일 outcome 판정**이므로 Tier 2/3의 dutching/헷지 구조와 다름. 두 개 다 출력해서 사용자가 선택.
 
 ---
 

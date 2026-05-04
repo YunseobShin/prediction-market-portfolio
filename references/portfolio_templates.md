@@ -13,6 +13,73 @@
 
 ---
 
+## Tier 0: Quick Pick (테이블 바로 추천)
+
+**용도:** 사용자가 스크린샷에서 본 outcome 표 그대로, 한 행 한 행에 즉시 매수 신호를 부여하는 단일-outcome 추천. 3-tier dutching/헷지를 짜기 전 가장 단순한 "row-by-row" view.
+
+**입력:** 각 outcome의 시장 Yes 가격 `p_i^Y`, Yes 가격에서 파생된 No 가격 `p_i^N = 1 − p_i^Y`, 앙상블 최종 확률 `P̂_i`.
+
+### 판정 규칙 (edge_i = P̂_i − p_i^Y, 단위 pp)
+
+| edge_i | Quick Pick | 의미 |
+|---|---|---|
+| `≥ +5pp` | **BUY YES** | Yes 저평가 |
+| `≤ −5pp` | **BUY NO** | Yes 과대평가 → No 가치 |
+| `−5 ~ +5pp` | **SKIP** | 시장 효율적 |
+
+### Size (half-Kelly, 캡 적용)
+
+```
+# BUY YES
+b      = 1/p_i^Y − 1
+f*     = max(0, (b·P̂_i − (1−P̂_i)) / b)
+size_i = min(0.25, 0.5·f*) · B          # outcome 당 25%·B 캡
+
+# BUY NO
+b'     = 1/p_i^N − 1
+p'     = 1 − P̂_i
+f*     = max(0, (b'·p' − P̂_i) / b')
+size_i = min(0.25, 0.5·f*) · B
+```
+
+총합이 0.60·B를 넘으면 비례 축소 (전 자본의 60%까지만 노출).
+
+### Worked example — 2026 NBA Champion (스크린샷 기반)
+
+시장 가격 (Yes):
+| Team | p_i^Y | p_i^N |
+|---|---|---|
+| Oklahoma City Thunder | 0.579 | 0.421 |
+| San Antonio Spurs | 0.220 | 0.780 |
+| New York Knicks | 0.099 | 0.901 |
+| Detroit Pistons | 0.062 | 0.938 |
+| Cleveland Cavaliers | 0.040 | 0.960 |
+
+가정: News+Quant 앙상블 결과 `P̂` (예시값):
+`OKC 0.52 / SAS 0.18 / NYK 0.13 / DET 0.05 / CLE 0.04`
+
+```
+OKC: edge = 0.52 − 0.579 = −0.059 → BUY NO  (5.9pp 과대평가)
+SAS: edge = 0.18 − 0.22  = −0.04  → SKIP    (4pp, 임계 미만)
+NYK: edge = 0.13 − 0.099 = +0.031 → SKIP    (3.1pp, 임계 미만)
+DET: edge = 0.05 − 0.062 = −0.012 → SKIP
+CLE: edge = 0.04 − 0.040 = 0.000  → SKIP
+```
+
+OKC No half-Kelly (B = $500):
+```
+b'  = 1/0.421 − 1 = 1.375
+p'  = 1 − 0.52 = 0.48
+f*  = (1.375·0.48 − 0.52) / 1.375 = 0.102
+size = min(0.25, 0.5·0.102)·500 = 0.051·500 = $25.5
+```
+
+→ **Quick Pick: OKC No 약 $26 (5% of B), 나머지 SKIP.**
+
+이 예시는 매수 표가 단순할 때(efficient 마켓에 가까움) Quick Pick이 어떻게 1-2 행만 가리키는지 보여줌. 3-tier는 dutching 구조라 다르게 분포 (Tier 2/3에는 OKC 외 행도 등장 가능).
+
+---
+
 ## Tier 1: Pure Arbitrage (Conservative)
 
 **조건:** Σ(p_i^N) < N - 1 (positive arb)
